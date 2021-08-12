@@ -1,0 +1,29 @@
+These notes use am version 10.2, 11.0 and 12.1 as reference. Function names are guessed and used only for clarity.
+
+Enabling recording:
+
+1) Search for the EnableRecording function by looking for string references to debug strings such as "continuous_recording_max_time_ms_on_debug_mode"
+   - This function has two cross refrences: EnableRecordingAuto and EnableRecordingIPC
+   - EnableRecordingAuto has one cross reference in DecidesAutoRecording
+2) DecidesAutoRecording has several branches, the last one does a virtual call to IsGameAutorecord and then compares `if ((result & 1) != 0)`
+   - We need to find IsGameAutorecord's address, I originally did this by inserting a crash and checking the register where the effective address is calculated.
+   - I noticed across three different am versions that after the vtable there's the byte sequence `D0 FF FF FF FF FF FF FF`, sarching for this in ida yields different results but the first one seems to be the vtable we're looking for, to find the function entry add the offset from DecidesAutoRecording to the start of the vtable.
+3) IsGameAutorecord does `return nacp_recording_field == 2` patch it to `return nacp_recording_field != 1`
+   - We don't want games with manual recording to trigger the auto recording path or they will crash, see splatoon 2.
+4) IsGameAutorecord may directly access the nacp data or use an helper function (12.1+), find the offset of the video recording field, it's an int bigger than 0x3000. For example in am 10.2 it's `0x35BD`
+5) Search for all immediates of the offset you found earlier - 1, that's the screenshot permission. Patch it to be 0 (which means allowed) every time it's accessed. There should be two references. 
+6) Right before IsGameAutorecord in the vtable you should find CanGameRecord which does `return nacp_recording_field != 0`, patch it to always return 1.
+
+This is enough to get most games to stream. We need to fix an issue that triggers a fatal for old games and homebrew that allocate too much memory.
+
+1) Go to EnableRecordingAuto, right after the first virtuall call there's a call to a function, that's MemoryBlock::Ctor, this calls TryBoostSystemMemoryResourceLimit and aborts if it returns an error, you must patch so it returns the error code without allocating anything.
+    - TryBoostSystemMemoryResourceLimit calls BoostSystemMemoryResourceLimit multiple times in a loop till it either succeeds or the function times out.
+    - Don't use a ret instruction directly, you want to jump to the end of the function and use the existing code that restores saved registers.
+2) EnableRecordingAuto already has in place checks for this result code but you must patch it to jump directly to the end of the function instead of trying to unlock the mutex
+
+Recording now should work fine for everything except games and homebrew that allocate too much memory, those won't crash at least.
+
+All it's left to do is to stub the function games can use to block recording.
+1) Cross reference EnableRecordingIPC until you find a vtable
+2) Find and stub SetGamePlayRecordingState to always behave as its argument was 1.
+    - It should be the function right after EnableRecordingIPC in the vtable, but this may change.
