@@ -20,6 +20,7 @@ This is enough to get most games to stream. We need to fix an issue that trigger
     - TryBoostSystemMemoryResourceLimit calls BoostSystemMemoryResourceLimit multiple times in a loop till it either succeeds or the function times out.
     - Don't use a ret instruction directly, you want to jump to the end of the function and use the existing code that restores saved registers.
 2) EnableRecordingAuto already has in place checks for this result code but you must patch it to jump directly to the end of the function instead of trying to unlock the mutex
+   - Or not, this needs more testing: i have no clue about the mutex, by intuition i'd unlock it but during my tests unlocking it caused a game to hang on boot, more recently went to test again and seems to work regardless. Really need to start writing down the results of my tests.
 
 Recording now should work fine for everything except games and homebrew that allocate too much memory, those won't crash at least.
 
