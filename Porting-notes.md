@@ -24,7 +24,11 @@ This is enough to get most games to stream. We need to fix an issue that trigger
 
 Recording now should work fine for everything except games and homebrew that allocate too much memory, those won't crash at least.
 
-All it's left to do is to stub the function games can use to block recording.
-1) Cross reference EnableRecordingIPC until you find a vtable
-2) Find and stub SetGamePlayRecordingState to always behave as its argument was 1.
-    - It should be the function right after EnableRecordingIPC in the vtable, but this may change.
+All it's left to do is to stub the functions games can use to block recording.
+- IApplicationFunctions::SetGamePlayRecordingState
+   1) Cross reference EnableRecordingIPC until you find a vtable
+   2) Find and stub SetGamePlayRecordingState to always behave like its argument is 1.
+       - It should be the function right after EnableRecordingIPC in the vtable, but this may change.
+- ISelfController::SetScreenShotPermission
+   1) This function is unrelated to all the code patched until now, use [hthh's ipcserver](https://github.com/hthh/switch-reversing/tree/master/ipcserver) script to find its address.
+   2) Patch it to always behave like its argument is 1.
