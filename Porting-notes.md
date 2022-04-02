@@ -30,5 +30,7 @@ All it's left to do is to stub the functions games can use to block recording.
    2) Find and stub SetGamePlayRecordingState to always behave like its argument is 1.
        - It should be the function right after EnableRecordingIPC in the vtable, but this may change.
 - ISelfController::SetScreenShotPermission
-   1) This function is unrelated to all the code patched until now, use [hthh's ipcserver](https://github.com/hthh/switch-reversing/tree/master/ipcserver) script to find its address.
+   1) This function is unrelated to all the code patched until now, you can find it in two ways:
+      - Search for the `0x1683` error code constant, the function you're looking for should do `if (a1 > 2) return 0x1683;`
+      - Otherwise use [hthh's ipcserver](https://github.com/hthh/switch-reversing/tree/master/ipcserver) script to find its address.
    2) Patch it to always behave like its argument is 1.
