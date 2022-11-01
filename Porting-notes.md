@@ -1,6 +1,6 @@
 These notes use am version 10.2, 11.0 and 12.1 as reference. Function names are guessed and used only for clarity.
 
-Enabling recording:
+## Enabling recording
 
 1) Search for the EnableRecording function by looking for string references to debug strings such as "continuous_recording_max_time_ms_on_debug_mode"
    - This function has two cross refrences: EnableRecordingAuto and EnableRecordingIPC
@@ -24,16 +24,26 @@ ADD             W0, W0, #1
 RET
 ```
 
+## Memory fixes
 This is enough to get most games to stream. We need to fix an issue that triggers a fatal for old games and homebrew that allocate too much memory.
 
-1) Go to EnableRecordingAuto, right after the first virtuall call there's a call to a function, that's MemoryBlock::Ctor, this calls TryBoostSystemMemoryResourceLimit and aborts if it returns an error, you must patch so it returns the error code without allocating anything.
-    - TryBoostSystemMemoryResourceLimit calls BoostSystemMemoryResourceLimit multiple times in a loop till it either succeeds or the function times out.
+### Before 15.0.1
+1) Go to `EnableRecordingAuto`, right after the first virtuall call there's a call to a function, that's `MemoryBlock::Ctor`, this calls `TryBoostSystemMemoryResourceLimit` and aborts if it returns an error, you must patch so it returns the error code without allocating anything.
+    - `TryBoostSystemMemoryResourceLimit` calls `BoostSystemMemoryResourceLimit` multiple times in a loop till it either succeeds or the function times out.
     - Don't use a ret instruction directly, you want to jump to the end of the function and use the existing code that restores saved registers.
     - Before returning make sure to unlock the mutex that is locked with the very first call of this function.
 2) EnableRecordingAuto should already have in place checks for this result code and should terminate gracefully.
 
+### 15.0.1 And later
+1) `TryBoostSystemMemoryResourceLimit` Now propagates the out of memory error `0xE80` up the call chain, no need to edit it
+    - Walk the call chain by crossreferencing and find where it is checked and fatal is called
+    - In 15.0.1 it's a function i named `EnableRecordingAuto_Locked` because it first locks a mutex, then calls `EnableRecordingAuto`, checks the result and finally unlocks the mutex
+    - Remove the check and abort call, `EnableRecordingAuto_Locked` has return type void
+
+
 Recording now should work fine for everything except games and homebrew that allocate too much memory, those won't crash at least.
 
+## Extra
 All it's left to do is to stub the functions games can use to block recording.
 - IApplicationFunctions::SetGamePlayRecordingState
    1) Cross reference EnableRecordingIPC until you find a vtable
