@@ -8,15 +8,15 @@ These notes use am version 10.2, 11.0 and 12.1 as reference. Function names are 
 2) DecidesAutoRecording has several branches, the last one does a virtual call to IsGameAutorecord and then compares `if ((result & 1) != 0)`
    - We need to find IsGameAutorecord's address, I originally did this by inserting a crash and checking the register where the effective address is calculated.
    - I noticed across three different am versions that after the vtable there's the byte sequence `D0 FF FF FF FF FF FF FF`, sarching for this in ida yields different results but the first one seems to be the vtable we're looking for, to find the function entry add the offset from DecidesAutoRecording to the start of the vtable.
-3) IsGameAutorecord does `return nacp_recording_field == 2` patch it to `return nacp_recording_field != 1`
+3) `IsGameAutorecord` does `return nacp_recording_field == 2` patch it to `return nacp_recording_field != 1`
    - We don't want games with manual recording to trigger the auto recording path or they will crash, see splatoon 2.
-   - IsGameAutorecord may directly access the nacp data or use an helper function (12.1+, we'll call this GetNacpRecordingField), find the offset of the video recording field, it's an int bigger than 0x3000. For example in am 10.2 it's `0x35BD`
+   - `IsGameAutorecord` may directly access the nacp data or use an helper function (12.1+, we'll call this `GetNacpRecordingField`), find the offset of the video recording field, it's an int bigger than 0x3000. For example in am 10.2 it's `0x35BD`
 4) Search for all immediates of the offset you found earlier - 1, that's the screenshot permission. Patch it to be 0 (which means allowed) every time it's accessed. There should be two references. 
-5) Right before IsGameAutorecord in the vtable you should find CanGameRecord which does `return nacp_recording_field != 0`, patch it to always return 1.
-6) **[15.0+ only]** am recording code has been refactored and now GetNacpRecordingField is called somewhere else to determine whether the game can be recorded regardless of the CanGameRecord function. 
+5) Right before `IsGameAutorecord` in the vtable you should find `CanGameRecord` which does `return nacp_recording_field != 0`, patch it to always return 1.
+6) **[15.0+ only]** am recording code has been refactored and now `GetNacpRecordingField` is called somewhere else to determine whether the game can be recorded regardless of the `CanGameRecord` function. 
    - We want to change this function from `return this[someoffset];` to `return this[someoffset] == 1 ? 1 : 2;` (which means for manual recording games keep the manual mode to prevent crashes otherwise make them auto)
-   - Even though the CanGameRecord patch is not strictly necessary anymore patching it gives us some some free space to use as code cave for this.   
-   - To do this replace the last instruction which is a RET with an unconditional branch (B) to a code cave with the following instructions: (from godbolt, not sure if there's a better encoding)
+   - Even though the `CanGameRecord` patch is not strictly necessary anymore patching it gives us some some free space to use as code cave for this.   
+   - To do this replace the last instruction which is a RET with an unconditional branch (B) to a code cave with the following instructions: (from Compiler explorer, not sure if there's a better encoding)
 ```asm
 CMP             W0, #1
 CSET            W0, NE
@@ -45,16 +45,16 @@ Recording now should work fine for everything except games and homebrew that all
 
 ## Extra
 All it's left to do is to stub the functions games can use to block recording.
-- IApplicationFunctions::SetGamePlayRecordingState
-   1) Cross reference EnableRecordingIPC until you find a vtable
-   2) Find and stub SetGamePlayRecordingState to always behave like its argument is 1.
+- `IApplicationFunctions::SetGamePlayRecordingState`
+   1) Cross reference `EnableRecordingIPC` until you find a vtable
+   2) Find and patch `SetGamePlayRecordingState` to always behave like its argument is 1.
        - It should be the function right after EnableRecordingIPC in the vtable, but this may change.
-- ISelfController::SetScreenShotPermission
+- `ISelfController::SetScreenShotPermission`
    1) This function is unrelated to all the code patched until now, you can find it in two ways:
-      - Search for the `0x1683` error code constant, the function you're looking for should do `if (a1 > 2) return 0x1683;`
+      - Search for the `0x1683` error code constant, the function you're looking for should do `if (a2 > 2) return 0x1683;`
       - Otherwise use [hthh's ipcserver](https://github.com/hthh/switch-reversing/tree/master/ipcserver) script to find its address.
    2) Patch it to always behave like its argument is 1.
-- IApplicationFunctions::SetApplicationCopyrightImage
+- `IApplicationFunctions::SetApplicationCopyrightImage`
   - This is not needed but very requested, removes the overlay with the game publisher some games add to recordings
   1) Just like the previous function use either ipcserver or search for the constant `0x3F480` you're looking for a function that does `if ( (a3 & 0x80000000) != 0 || (a4 & 0x80000000) != 0 || a5 < 1 || a6 < 1) return 0x3F480;`
   2) Patch it to do nothing and always return 0;
