@@ -34,12 +34,12 @@ This is enough to get most games to stream. We need to fix an issue that trigger
     - Before returning make sure to unlock the mutex that is locked with the very first call of this function.
 2) EnableRecordingAuto should already have in place checks for this result code and should terminate gracefully.
 
-### 15.0.1 And later
+### 15.0.1 and later
 1) `TryBoostSystemMemoryResourceLimit` Now propagates the out of memory error `0xE80` up the call chain, no need to edit it
     - Walk the call chain by crossreferencing and find where it is checked and fatal is called
     - In 15.0.1 it's a function i named `EnableRecordingAuto_Locked` because it first locks a mutex, then calls `EnableRecordingAuto`, checks the result and finally unlocks the mutex
     - Remove the check and abort call, `EnableRecordingAuto_Locked` has return type void
-
+    - **Starting with 17.0** i noticed that `EnableRecordingAuto` is called multiple times, but the only patch that is really needed seems to be the locked call, other than that there is a second code path that directly leads to a fatal error if enabling recording fails. There are multiple code paths that seem to retry the call in a loop but i did not investigate further.
 
 Recording now should work fine for everything except games and homebrew that allocate too much memory, those won't crash at least.
 
