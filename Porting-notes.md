@@ -47,8 +47,9 @@ Recording now should work fine for everything except games and homebrew that all
 All it's left to do is to stub the functions games can use to block recording.
 - `IApplicationFunctions::SetGamePlayRecordingState`
    1) Cross reference `EnableRecordingIPC` until you find a vtable
-   2) Find and patch `SetGamePlayRecordingState` to always behave like its argument is 1.
-       - It should be the function right after EnableRecordingIPC in the vtable, but this may change.
+   2) `SetGamePlayRecordingState` should be the function right after `EnableRecordingIPC` in the vtable, but this may change.
+       - You can recognize this function by the line `if ( a2 > 1 ) return 0x3F480LL;`
+   2) Patch `SetGamePlayRecordingState` to always behave like its argument is 1.
 - `ISelfController::SetScreenShotPermission`
    1) This function is unrelated to all the code patched until now, you can find it in two ways:
       - Search for the `0x1683` error code constant, the function you're looking for should do `if (a2 > 2) return 0x1683;`
