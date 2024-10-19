@@ -11,18 +11,19 @@ These notes use am version 10.2, 11.0 and 12.1 as reference. Function names are 
 3) `IsGameAutorecord` does `return nacp_recording_field == 2` patch it to `return nacp_recording_field != 1`
    - We don't want games with manual recording to trigger the auto recording path or they will crash, see splatoon 2.
    - `IsGameAutorecord` may directly access the nacp data or use an helper function (12.1+, we'll call this `GetNacpRecordingField`), find the offset of the video recording field, it's an int bigger than 0x3000. For example in am 10.2 it's `0x35BD`
-4) **[before 19.0]** Search for all immediates of the offset you found earlier - 1, that's the screenshot permission. Patch it to be 0 (which means allowed) every time it's accessed. There should be two references. Note that with 19.0 this has changed, see the next point.
+4) Search for all immediates of the offset you found earlier - 1, that's the screenshot permission. Patch it to be 0 (which means allowed) every time it's accessed. There should be two references. Note that with 19.0 this has changed, see the next point.
 
 <details>
-  <summary>4.1. starting with 19.0</summary>
-It seems the nacp is not stored linearly in memory anymore, you can find the function to patch by looking at the vtable holding `CanGameRecord`, it looks like this: 
+  <summary>4.1. Sanity check</summary>
+I'm adding this note because at some point bindiff messed up.
+You can ensure the first function to patch is correct by looking at the vtable holding `CanGameRecord`, it looks like this: 
 
 ![](https://github.com/user-attachments/assets/9fda04c5-19c7-44f6-9d6c-708a935e4be6)
 
 You can also find this function by looking for this error code: `0x3F680`, the offset we're looking for is the one guarding this error.
 ![](https://github.com/user-attachments/assets/b1c60689-0b7d-4a33-8211-b739cad8607f).
 
-Like in the previous point search for this constant in the binary and patch all the accesses to this offset to be 0
+Like in the previous point search for this constant in the binary and patch all the accesses to this offset to be 0.
 </details>
 
 5) Right before `IsGameAutorecord` in the vtable you should find `CanGameRecord` which does `return nacp_recording_field != 0`, patch it to always return 1.
