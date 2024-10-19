@@ -11,7 +11,7 @@ These notes use am version 10.2, 11.0 and 12.1 as reference. Function names are 
 3) `IsGameAutorecord` does `return nacp_recording_field == 2` patch it to `return nacp_recording_field != 1`
    - We don't want games with manual recording to trigger the auto recording path or they will crash, see splatoon 2.
    - `IsGameAutorecord` may directly access the nacp data or use an helper function (12.1+, we'll call this `GetNacpRecordingField`), find the offset of the video recording field, it's an int bigger than 0x3000. For example in am 10.2 it's `0x35BD`
-4) Search for all immediates of the offset you found earlier - 1, that's the screenshot permission. Patch it to be 0 (which means allowed) every time it's accessed. There should be two references. Note that with 19.0 this has changed, see the next point.
+4) Search for all immediates of the offset you found earlier - 1, that's the screenshot permission. Patch it to be 0 (which means allowed) every time it's accessed. There should be two references.
 
 <details>
   <summary>4.1. Sanity check</summary>
@@ -53,7 +53,8 @@ This is enough to get most games to stream. We need to fix an issue that trigger
     - Walk the call chain by crossreferencing and find where it is checked and fatal is called
     - In 15.0.1 it's a function i named `EnableRecordingAuto_Locked` because it first locks a mutex, then calls `EnableRecordingAuto`, checks the result and finally unlocks the mutex
     - Remove the check and abort call, `EnableRecordingAuto_Locked` has return type void
-    - **Starting with 17.0** i noticed that `EnableRecordingAuto` is called multiple times, but the only patch that is really needed seems to be the locked call, other than that there is a second code path that directly leads to a fatal error if enabling recording fails. There are multiple code paths that seem to retry the call in a loop but i did not investigate further.
+    - **Starting with 17.0** `EnableRecordingAuto` is called multiple times, but the only patch that is needed is the locked call, which should be the only one with a direct code path that ends up in a fatal call.
+    - The other recording start conditions added with 17.0 are interesting, they seem to allow recording of all applets and the home menu when the console is in debug or quest (kiosk) mode. I tried patching am to force this on but i could only get to streaming audio from the home menu and video from non system applets (eg hbl when ran as albim), there is probably more to investigate here.
 
 Recording now should work fine for everything except games and homebrew that allocate too much memory, those won't crash at least.
 
