@@ -2,16 +2,19 @@ These notes use am version 10.2, 11.0 and 12.1 as reference. Function names are 
 
 ## Enabling recording
 
-1) Search for the EnableRecording function by looking for string references to debug strings such as "continuous_recording_max_time_ms_on_debug_mode"
-   - This function has two cross refrences: EnableRecordingAuto and EnableRecordingIPC
-   - EnableRecordingAuto has one cross reference in DecidesAutoRecording
-2) DecidesAutoRecording has several branches, the last one does a virtual call to IsGameAutorecord and then compares `if ((result & 1) != 0)`
-   - We need to find IsGameAutorecord's address, I originally did this by inserting a crash and checking the register where the effective address is calculated.
-   - I noticed across three different am versions that after the vtable there's the byte sequence `D0 FF FF FF FF FF FF FF`, sarching for this in ida yields different results but the first one seems to be the vtable we're looking for, to find the function entry add the offset from DecidesAutoRecording to the start of the vtable.
+1) Search for the `ConfigureRecording` function by looking for string references to debug strings such as "continuous_recording_max_time_ms_on_debug_mode"
+   - This function has two cross refrences: `EnableRecordingAuto` and `EnableRecordingIPC`
+   - `EnableRecordingAuto` has one cross reference in `DecidesAutoRecording`
+      - [19.0+] `EnableRecordingAuto`has 5 cross references, 4 of them are debugging related, the other is `EnableRecordingAuto_Locked` where the function call is guarded by a mutex. This last function has a cross referene to `DecidesAutoRecording`.
+2) DecidesAutoRecording is more or less complex depending on the firmware version. It does a virtual call to `IsGameAutorecord` and calls `EnableRecordingAuto` only if the result is not 0.
+   - [19.0+] It also calls `CanGameRecord` via the vtable before `IsGameAutorecord`.
+   - We need to find IsGameAutorecord's address, I originally did this by inserting a crash and checking the register where the effective address is calculated, now I use diffing.
 3) `IsGameAutorecord` does `return nacp_recording_field == 2` patch it to `return nacp_recording_field != 1`
    - We don't want games with manual recording to trigger the auto recording path or they will crash, see splatoon 2.
    - `IsGameAutorecord` may directly access the nacp data or use an helper function (12.1+, we'll call this `GetNacpRecordingField`), find the offset of the video recording field, it's an int bigger than 0x3000. For example in am 10.2 it's `0x35BD`
-4) Search for all immediates of the offset you found earlier - 1, that's the screenshot permission. Patch it to be 0 (which means allowed) every time it's accessed. There should be two references.
+4) Search for all immediates of the offset you found earlier - 1, that's the screenshot permission. Patch it to be 0 (which means allowed) every time it's accessed.
+   - Before 20.0 There should be two references.
+   - After 20.0 There should be three references. Following the xref chain for the third one ends up in the `IApplicationFunctions` vtable which will be useful later
 
 <details>
   <summary>4.1. Sanity check</summary>
@@ -22,8 +25,6 @@ You can ensure the first function to patch is correct by looking at the vtable h
 
 You can also find this function by looking for this error code: `0x3F680`, the offset we're looking for is the one guarding this error.
 ![](https://github.com/user-attachments/assets/b1c60689-0b7d-4a33-8211-b739cad8607f).
-
-Like in the previous point search for this constant in the binary and patch all the accesses to this offset to be 0.
 </details>
 
 5) Right before `IsGameAutorecord` in the vtable you should find `CanGameRecord` which does `return nacp_recording_field != 0`, patch it to always return 1.
@@ -75,7 +76,7 @@ All it's left to do is to stub the functions games can use to block recording.
   1) Just like the previous function use either ipcserver or search for the constant `0x3F480` you're looking for a function that does `if ( (a3 & 0x80000000) != 0 || (a4 & 0x80000000) != 0 || a5 < 1 || a6 < 1) return 0x3F480;`
   2) Patch it to do nothing and always return 0;
 - `ISelfController::SetRecordVolumeMuted`
-   - This function is used in some games to mute just the audio from recordings
+   - This function is used in some games to mute just the audio from recordings. Patch it to always return 0. 
    - The patch for this is only available starting from 17.0 patches
    1) From the same vtable of SetScreenShotPermission, go to the last function, that one should be `GetDebugStorageChannel`, you can make sure by looking for to a call that checks the value of `am.debug!dev_function`
-   2) The function right above it should be SetRecordVolumeMuted, patch it to always return 0. The order may change if other functions are added, you can reference the call list on [switchbrew](https://switchbrew.org/wiki/Applet_Manager_services#ISelfController)
+   2) The function right above it should be SetRecordVolumeMuted. The order may change if other functions are added, you can reference the call list on [switchbrew](https://switchbrew.org/wiki/Applet_Manager_services#ISelfController)
