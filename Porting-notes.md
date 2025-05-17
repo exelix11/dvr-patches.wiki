@@ -76,7 +76,8 @@ All it's left to do is to stub the functions games can use to block recording.
   1) Just like the previous function use either ipcserver or search for the constant `0x3F480` you're looking for a function that does `if ( (a3 & 0x80000000) != 0 || (a4 & 0x80000000) != 0 || a5 < 1 || a6 < 1) return 0x3F480;`
   2) Patch it to do nothing and always return 0;
 - `ISelfController::SetRecordVolumeMuted`
-   - This function is used in some games to mute just the audio from recordings. Patch it to always return 0. 
-   - The patch for this is only available starting from 17.0 patches
-   1) From the same vtable of SetScreenShotPermission, go to the last function, that one should be `GetDebugStorageChannel`, you can make sure by looking for to a call that checks the value of `am.debug!dev_function`
-   2) The function right above it should be SetRecordVolumeMuted. The order may change if other functions are added, you can reference the call list on [switchbrew](https://switchbrew.org/wiki/Applet_Manager_services#ISelfController)
+   1) This function is used in some games to mute just the audio from recordings. Patch it to always return 0. 
+      - The patch for this is only available starting from 17.0 patches
+   2) From the same vtable of SetScreenShotPermission, go to the last function, that one should be `GetDebugStorageChannel`, you can make sure by looking for to a call that checks the value of `am.debug!dev_function`
+   3) [before 20.0] The function right above it should be `SetRecordVolumeMuted`.
+   4) [after 20.0] The function order changed, there are 6 new functions between `GetDebugStorageChannel` and `SetRecordVolumeMuted`. You can see the call list on [switchbrew](https://switchbrew.org/wiki/Applet_Manager_services#ISelfController), usually it follows the order of functions in the vtable.
